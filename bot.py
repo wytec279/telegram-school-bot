@@ -3,18 +3,8 @@ import telebot
 import json
 import os
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
-# Токен берётся из секретов хостинга
-TOKEN = os.getenv("BOT_TOKEN")
-
-if not TOKEN:
-    raise ValueError("Не найден BOT_TOKEN!")
-
-bot = telebot.TeleBot(TOKEN)
-
-# Часовой пояс Екатеринбурга
-TZ = ZoneInfo("Asia/Yekaterinburg")
+bot = telebot.TeleBot("9228155354:AAFpTnHqNzyTTMPrF2eSoW3Vkgq759Bjymw")
 
 DAYS = [
     "понедельник",
@@ -26,103 +16,54 @@ DAYS = [
     "воскресенье"
 ]
 
-# Файл сохранения расписания
-FILE = "schedule.json"
+FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "schedule.json"
+)
 
-# Начальное расписание
 default_schedule = {
     "понедельник": [
         ["08:00", "Математика"],
-        ["08:50", "Русский язык"],
-        ["09:40", "История"]
+        ["08:50", "Русский язык"]
     ],
     "вторник": [
         ["08:00", "Английский"],
         ["08:50", "Физика"]
     ],
     "среда": [
-        ["08:00", "Биология"],
-        ["08:50", "Математика"]
+        ["08:00", "История"]
     ],
     "четверг": [
-        ["08:00", "Информатика"],
-        ["08:50", "География"]
+        ["08:00", "Биология"]
     ],
     "пятница": [
-        ["08:00", "Физкультура"],
-        ["08:50", "Русский язык"]
+        ["08:00", "Информатика"]
     ],
     "суббота": [],
     "воскресенье": []
 }
-
-
-def save_schedule():
-    with open(FILE, "w", encoding="utf-8") as f:
-        json.dump(
-            schedule,
-            f,
-            ensure_ascii=False,
-            indent=4
-        )
-
 
 def load_schedule():
     if os.path.exists(FILE):
         try:
             with open(FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
-
             if all(day in data for day in DAYS):
                 return data
-        except (ValueError, OSError):
+        except:
             pass
 
+    save_schedule(default_schedule)
+    return default_schedule.copy()
+
+def save_schedule(data):
     with open(FILE, "w", encoding="utf-8") as f:
-        json.dump(
-            default_schedule,
-            f,
-            ensure_ascii=False,
-            indent=4
-        )
-
-    return {day: list(default_schedule[day]) for day in DAYS}
-
+        json.dump(data, f, ensure_ascii=False, indent=4)
 
 schedule = load_schedule()
 
-# Кто сейчас меняет расписание
+# Запоминаем, кто сейчас меняет расписание
 editing = {}
-
-
-def show_day(day):
-    lessons = schedule[day]
-
-    if not lessons:
-        return f"🎉 На {day} уроков нет!"
-
-    result = f"📚 Расписание на {day}:\n\n"
-
-    for i, lesson in enumerate(lessons, 1):
-        result += f"{i}. {lesson[0]} — {lesson[1]}\n"
-
-    return result
-
-
-def next_lesson():
-    now = datetime.now(TZ)
-    day = DAYS[now.weekday()]
-    current_time = now.strftime("%H:%M")
-
-    for lesson in schedule[day]:
-        if lesson[0] > current_time:
-            return (
-                "⏰ Следующий урок:\n\n"
-                f"📖 {lesson[1]}\n"
-                f"🕒 {lesson[0]}"
-            )
-
-    return "🎉 На сегодня уроки закончились!"
 
 
 @bot.message_handler(commands=["start", "help"])
@@ -131,22 +72,40 @@ def start(message):
         message.chat.id,
         "Привет! 📚 Я твой школьный бот!\n\n"
         "📅 Напиши: сегодня, завтра или день недели.\n"
-        "📖 Напиши: расписание.\n"
         "⏰ Напиши: следующий урок.\n"
-        "✏️ Изменить день: /edit понедельник\n"
-        "❌ Отменить изменение: отмена"
+        "✏️ Изменить расписание:\n"
+        "/изменить понедельник\n"
+        "📖 Всё расписание: /расписание"
     )
 
 
-@bot.message_handler(commands=["edit"])
-def edit(message):
+@bot.message_handler(commands=["расписание"])
+def all_schedule(message):
+    result = "📚 ВСЁ РАСПИСАНИЕ\n\n"
+
+    for day in DAYS:
+        result += f"📅 {day.capitalize()}:\n"
+
+        if schedule[day]:
+            for i, lesson in enumerate(schedule[day], 1):
+                result += f"{i}. {lesson[0]} — {lesson[1]}\n"
+        else:
+            result += "Выходной\n"
+
+        result += "\n"
+
+    bot.send_message(message.chat.id, result)
+
+
+@bot.message_handler(commands=["изменить"])
+def edit_schedule(message):
     parts = message.text.split(maxsplit=1)
 
     if len(parts) < 2:
         bot.send_message(
             message.chat.id,
-            "Напиши, какой день изменить.\n"
-            "Например: /edit понедельник"
+            "Напиши день недели.\n"
+            "Например: /изменить понедельник"
         )
         return
 
@@ -160,11 +119,11 @@ def edit(message):
 
     bot.send_message(
         message.chat.id,
-        f"✏️ Изменяем {day}.\n\n"
+        f"✏️ Меняем расписание на {day}.\n\n"
         "Отправь новое расписание одним сообщением.\n\n"
         "Пример:\n"
         "08:00 Математика\n"
-        "08:50 Физика\n"
+        "08:50 Русский язык\n"
         "09:40 История\n\n"
         "Если выходной, напиши: выходной\n"
         "Для отмены напиши: отмена"
@@ -173,11 +132,8 @@ def edit(message):
 
 @bot.message_handler(func=lambda message: True)
 def answer(message):
-    if not message.text:
-        return
-
+    text = (message.text or "").strip().lower()
     chat_id = message.chat.id
-    text = message.text.strip().lower()
 
     # Режим изменения расписания
     if chat_id in editing:
@@ -191,9 +147,8 @@ def answer(message):
 
         if text == "выходной":
             schedule[day] = []
-            save_schedule()
+            save_schedule(schedule)
             del editing[chat_id]
-
             bot.send_message(
                 chat_id,
                 f"✅ {day.capitalize()} теперь выходной!"
@@ -208,7 +163,7 @@ def answer(message):
             if len(parts) != 2:
                 bot.send_message(
                     chat_id,
-                    "❌ Ошибка формата!\n"
+                    "❌ Неправильный формат!\n"
                     "Пример: 08:00 Математика"
                 )
                 return
@@ -221,8 +176,7 @@ def answer(message):
             except ValueError:
                 bot.send_message(
                     chat_id,
-                    "❌ Неправильное время!\n"
-                    "Используй формат 08:00"
+                    "❌ Время должно быть в формате 08:00"
                 )
                 return
 
@@ -231,63 +185,77 @@ def answer(message):
         new_lessons.sort(key=lambda x: x[0])
 
         schedule[day] = new_lessons
-        save_schedule()
-
+        save_schedule(schedule)
         del editing[chat_id]
 
         bot.send_message(
             chat_id,
-            "✅ Расписание сохранено!\n\n"
-            + show_day(day)
+            f"✅ Расписание на {day} изменено и сохранено!\n\n"
+            + "\n".join(
+                f"{i}. {lesson[0]} — {lesson[1]}"
+                for i, lesson in enumerate(new_lessons, 1)
+            )
         )
         return
 
-    # Расписание на сегодня
+    # Сегодня
     if text in ["сегодня", "расписание на сегодня"]:
-        day = DAYS[datetime.now(TZ).weekday()]
-        bot.send_message(chat_id, show_day(day))
-        return
+        day = DAYS[datetime.now().weekday()]
 
-    # Расписание на завтра
-    if text == "завтра":
-        day = DAYS[(datetime.now(TZ).weekday() + 1) % 7]
-        bot.send_message(chat_id, show_day(day))
-        return
+    # Завтра
+    elif text == "завтра":
+        day = DAYS[(datetime.now().weekday() + 1) % 7]
 
     # Следующий урок
-    if text in [
+    elif text in [
         "следующий урок",
         "какой урок следующий",
-        "какой следующий урок",
         "что дальше"
     ]:
-        bot.send_message(chat_id, next_lesson())
+        now = datetime.now()
+        day = DAYS[now.weekday()]
+        current_time = now.strftime("%H:%M")
+
+        for lesson in schedule[day]:
+            if lesson[0] > current_time:
+                bot.send_message(
+                    chat_id,
+                    f"⏰ Следующий урок:\n\n"
+                    f"📖 {lesson[1]}\n"
+                    f"🕒 {lesson[0]}"
+                )
+                return
+
+        bot.send_message(chat_id, "🎉 На сегодня уроки закончились!")
         return
 
-    # Всё расписание
-    if text in ["расписание", "всё расписание"]:
-        result = "📚 ВСЁ РАСПИСАНИЕ\n\n"
+    elif text in DAYS:
+        day = text
 
-        for day in DAYS:
-            result += show_day(day) + "\n\n"
-
-        bot.send_message(chat_id, result)
+    else:
+        bot.send_message(
+            chat_id,
+            "Не понял команду 😅\n"
+            "Напиши день недели или «сегодня»."
+        )
         return
 
-    # Выбранный день
-    if text in DAYS:
-        bot.send_message(chat_id, show_day(text))
+    # Отправляем расписание
+    lessons = schedule[day]
+
+    if not lessons:
+        bot.send_message(chat_id, f"🎉 На {day} уроков нет!")
         return
 
-    bot.send_message(
-        chat_id,
-        "❓ Не понял команду.\n"
-        "Напиши день недели, сегодня, завтра "
-        "или следующий урок."
-    )
+    result = f"📚 Расписание на {day}:\n\n"
+
+    for i, lesson in enumerate(lessons, 1):
+        result += f"{i}. {lesson[0]} — {lesson[1]}\n"
+
+    bot.send_message(chat_id, result)
 
 
-print("Школьный бот запущен!")
-
+print("Бот запущен!")
 bot.infinity_polling(skip_pending=True)
+
 
